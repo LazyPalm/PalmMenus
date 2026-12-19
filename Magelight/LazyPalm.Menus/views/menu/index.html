@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Palm Menus</title>
+<style>
+  :root {
+    --bg: rgba(10, 12, 16, 0.92);
+    --panel: rgba(20, 24, 30, 0.95);
+    --line: rgba(232, 198, 135, 0.22);
+    --ink: #e9e4d9;
+    --muted: #9b958a;
+    --accent: #e8c687;
+    --accent-dim: rgba(232, 198, 135, 0.16);
+    --empty: #6d6a63;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; color: var(--ink); font-family: "Segoe UI", "DejaVu Sans", sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #app {
+    width: 560px; max-width: 82vw; max-height: 92vh; overflow: auto;
+    display: flex; flex-direction: column; gap: 8px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+    padding: 22px 26px;
+  }
+  /* confirm cards: comfortable dialog width; lists: wide panel */
+  #app.narrow { width: min(92vw, 660px); }
+  #app.wide { width: min(82vw, 680px); }
+  #title { font-size: 15px; color: var(--accent); margin-bottom: 6px; white-space: pre-wrap; }
+  #title.center { text-align: center; }
+  #panes { display: flex; flex-direction: column; gap: 8px; }
+  /* confirm buttons flow in a wrapping horizontal row */
+  #panes.row { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+  #panes.row button { flex: 0 1 auto; text-align: center; }
+  button {
+    padding: 12px 14px; border: 1px solid var(--line); background: var(--panel);
+    color: var(--ink); font-size: 13px; letter-spacing: 0.04em; cursor: pointer;
+    text-align: left; border-radius: 6px;
+  }
+  button:hover { border-color: var(--accent); }
+  button:disabled { border-color: var(--line); color: var(--empty); cursor: default; }
+  button.kbd { border-color: var(--accent); background: var(--accent-dim); outline: 2px solid var(--accent); outline-offset: 2px; }
+  .closehint { margin-top: 10px; color: var(--muted); font-size: 12px; letter-spacing: 0.06em; }
+  .closehint kbd { color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 2px 7px; font-family: inherit; }
+  #diag { color: var(--muted); font-size: 11px; margin-top: 8px; word-break: break-all; }
+
+  /* wheel: bare disc over the world, no panel chrome; must also escape the
+     base #app 560px/overflow:auto box (it was chopping the disc), and pin to
+     the viewport - width:auto let the un-wrapped diag text balloon #app and
+     the column-flex svg sat flush left in it, pushing the disc off-center */
+  #app.plain { background: none; border: 0; box-shadow: none; padding: 0; gap: 6px; width: 100vw; max-width: 100vw; max-height: none; overflow: visible; align-items: center; }
+  #wheelsvg { width: min(90vh, 95vw, 780px); height: auto; }
+  /* fills match the list panel colors (var --bg / --panel) so the disc is as
+     opaque as a list window, not see-through */
+  .disc { fill: rgba(10, 12, 16, 0.92); }
+  path.slice { fill: rgba(20, 24, 30, 0.90); stroke: rgba(232, 198, 135, 0.30); stroke-width: 1.5; cursor: pointer; }
+  path.slice.empty { fill: rgba(16, 19, 24, 0.85); cursor: default; }
+  path.slice.sel { fill: rgba(232, 198, 135, 0.22); stroke: var(--accent); }
+  text.slabel { fill: #d8d2c4; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; pointer-events: none; }
+  text.slabel.sel { fill: var(--accent); }
+  .hubc { fill: rgba(20, 24, 30, 0.9); stroke: var(--line); stroke-width: 1.5; }
+  .hubc.hov { stroke: var(--accent); }
+  .hubx { fill: #d8d2c4; font-size: 13px; font-weight: 600; }
+
+  #textrow { display: flex; gap: 8px; }
+  #textinput {
+    flex: 1; padding: 12px 14px; border: 1px solid var(--line); background: var(--panel);
+    color: var(--ink); font-size: 14px; border-radius: 6px;
+  }
+  #textinput:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="title"></div>
+  <div id="panes"></div>
+  <div class="closehint" id="keyhint"><kbd>Esc</kbd> to cancel - arrows/Tab move, Enter selects</div>
+  <div id="diag">PalmMenus page</div>
+</div>
+
+<script>
+(function () {
+  var ml = window.magelight;
+  var P = { mode: 'list', title: '', items: [], slots: [], initial: '', session: 0, modal: false };
+
+  function send(cmd) {
+    window.__pending = cmd;
+    window.__sends = (window.__sends || 0) + 1;
+    renderDiag();
+  }
+
+  function escText(s) { return s === undefined || s === null ? '' : String(s); }
+
+  function btn(label, onclick, opts) {
+    opts = opts || {};
+    var b = document.createElement('button');
+    b.textContent = label;
+    if (opts.disabled) { b.disabled = true; }
+    else { b.addEventListener('click', onclick); b.setAttribute('data-ml-sound', 'click'); }
+    return b;
+  }
+
+  function render() {
+    var root = document.getElementById('panes');
+    var app = document.getElementById('app');
+    var titleEl = document.getElementById('title');
+    root.innerHTML = '';
+    // confirm: narrow card, centered text, buttons in a wrapping row; list: wide panel
+    app.className = P.mode === 'confirm' ? 'narrow' : (P.mode === 'list' ? 'wide' : (P.mode === 'wheel' ? 'plain' : ''));
+    titleEl.className = P.mode === 'confirm' ? 'center' : '';
+    root.className = P.mode === 'confirm' ? 'row' : '';
+    titleEl.textContent = P.title || '';
+
+    if (P.mode === 'confirm') {
+      for (var i = 0; i < P.items.length; i++) {
+        (function (idx) {
+          root.appendChild(btn(P.items[idx] === '' ? '\u00a0' : P.items[idx], function () { send('pick|' + idx); }));
+        })(i);
+      }
+    } else if (P.mode === 'list') {
+      for (var i = 0; i < P.items.length; i++) {
+        (function (idx) {
+          root.appendChild(btn(P.items[idx] === '' ? '\u00a0' : P.items[idx], function () { send('pick|' + idx); }));
+        })(i);
+      }
+    } else if (P.mode === 'wheel') {
+      var NS = 'http://www.w3.org/2000/svg';
+      var svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('id', 'wheelsvg');
+      svg.setAttribute('viewBox', '-210 -210 420 420');
+      var disc = document.createElementNS(NS, 'circle');
+      disc.setAttribute('r', '196');
+      disc.setAttribute('class', 'disc');
+      svg.appendChild(disc);
+      var R = 196, HUB = 42;
+      // mirror the UIExt wheel geometry so slot N lands at the same clock position
+      // on either backend: 0=NW, then counter-clockwise (1=W, 2=SW, 3=S, 4=SE, 5=E, 6=NE, 7=N)
+      for (var k = 0; k < 8; k++) {
+        (function (slot) {
+          var a0 = (-157.5 - 45 * slot) * Math.PI / 180;
+          var a1 = (-112.5 - 45 * slot) * Math.PI / 180;
+          var p = document.createElementNS(NS, 'path');
+          p.setAttribute('d',
+            'M ' + (HUB * Math.cos(a0)).toFixed(2) + ' ' + (HUB * Math.sin(a0)).toFixed(2) +
+            ' L ' + (R * Math.cos(a0)).toFixed(2) + ' ' + (R * Math.sin(a0)).toFixed(2) +
+            ' A ' + R + ' ' + R + ' 0 0 1 ' + (R * Math.cos(a1)).toFixed(2) + ' ' + (R * Math.sin(a1)).toFixed(2) +
+            ' L ' + (HUB * Math.cos(a1)).toFixed(2) + ' ' + (HUB * Math.sin(a1)).toFixed(2) +
+            ' A ' + HUB + ' ' + HUB + ' 0 0 0 ' + (HUB * Math.cos(a0)).toFixed(2) + ' ' + (HUB * Math.sin(a0)).toFixed(2) + ' Z');
+          var lab = (P.slots[slot] && P.slots[slot].l) ? P.slots[slot].l : '';
+          p.setAttribute('class', 'slice' + (lab ? '' : ' empty'));
+          p.setAttribute('data-slot', String(slot));
+          if (lab) {
+            p.addEventListener('click', function () { send('pick|' + slot); });
+            p.addEventListener('mouseenter', function () { selectPath(p); });
+            var midDeg = (-135 - 45 * slot) % 360;
+            if (midDeg < 0) { midDeg += 360; }
+            var t = document.createElementNS(NS, 'text');
+            // flip only the left half (90..270 in screen angles, E=0 S=90 W=180 N=270);
+            // the old test ran on the un-normalized angle and upside-downed E/NE
+            var flip = midDeg > 90 && midDeg < 270;
+            t.setAttribute('transform', 'rotate(' + midDeg + ') translate(118,0)' + (flip ? ' rotate(180)' : ''));
+            t.setAttribute('class', 'slabel');
+            t.setAttribute('text-anchor', 'middle');
+            t.textContent = lab;
+            p.__label = t;
+            svg.appendChild(p);
+            svg.appendChild(t);
+          } else {
+            svg.appendChild(p);
+          }
+        })(k);
+      }
+      // hub: close affordance for non-modal wheels (modal wheels offer no exit)
+      var hub = document.createElementNS(NS, 'g');
+      var hc = document.createElementNS(NS, 'circle');
+      hc.setAttribute('r', String(HUB));
+      hc.setAttribute('class', 'hubc');
+      hub.appendChild(hc);
+      if (!P.modal) {
+        var hx = document.createElementNS(NS, 'text');
+        hx.setAttribute('class', 'hubx');
+        hx.setAttribute('text-anchor', 'middle');
+        hx.setAttribute('dominant-baseline', 'central');
+        hx.textContent = 'close';
+        hub.appendChild(hx);
+        hub.addEventListener('click', function () { send('close'); });
+        hc.addEventListener('mouseenter', function () { hc.classList.add('hov'); });
+        hc.addEventListener('mouseleave', function () { hc.classList.remove('hov'); });
+      }
+      svg.appendChild(hub);
+      // probe: does Magelight forward mouse movement into the page at all?
+      svg.addEventListener('mousemove', function () { window.__lpMouse = (window.__lpMouse || 0) + 1; });
+      root.appendChild(svg);
+    } else if (P.mode === 'text') {
+      var row = document.createElement('div');
+      row.id = 'textrow';
+      var inp = document.createElement('input');
+      inp.id = 'textinput';
+      inp.type = 'text';
+      inp.value = P.initial || '';
+      row.appendChild(inp);
+      row.appendChild(btn('OK', function () { send('text|' + inp.value); }));
+      root.appendChild(row);
+      setTimeout(function () { try { inp.focus(); } catch (e) {} }, 50);
+    }
+
+    // confirm cards are self-contained; the auto Close row is for non-modal
+    // list/text only (modal menus offer only their real choices as exits;
+    // the wheel's exit is the hub + Esc)
+    if (P.mode !== 'confirm' && P.mode !== 'wheel' && !P.modal) {
+      root.appendChild(btn('Close', function () { send('close'); }));
+    }
+    var hint = document.getElementById('keyhint');
+    if (hint) {
+      if (P.mode === 'wheel') { hint.innerHTML = P.modal ? 'make a selection - Esc is disabled on modal menus - arrows rotate the wheel, Enter selects' : '<kbd>Esc</kbd> to cancel - arrows rotate the wheel, Enter selects, hub closes'; }
+      else { hint.innerHTML = P.modal ? 'make a selection - Esc is disabled on modal menus' : '<kbd>Esc</kbd> to cancel - arrows/Tab move, Enter selects'; }
+    }
+    drawNav(navButtons());
+  }
+
+  function showPage(json) {
+    window.__lpRecv = (window.__lpRecv || 0) + 1;
+    window.__lpRaw = String(json).slice(0, 180);
+    var box = document.getElementById('title');
+    try {
+      var parsed = (typeof json === 'string') ? JSON.parse(json) : (json || {});
+      // Papyrus re-pushes the SAME session until the page confirms it booted;
+      // once rendered for a session, duplicate pushes are a total no-op (never
+      // re-render, never clear a pending click, never wipe typed input).
+      if (parsed.session !== undefined && parsed.session === window.__lpSession) {
+        return;
+      }
+      window.__lpSession = parsed.session;
+      window.__pending = '';
+      P.mode = String(parsed.mode || 'list').toLowerCase();
+      P.title = escText(parsed.title);
+      P.items = parsed.items || [];
+      P.slots = parsed.slots || [];
+      P.initial = escText(parsed.initial);
+      P.session = parsed.session || 0;
+      P.modal = parsed.modal === 1;
+      // NOTE: Escape-exit cannot be captured from the page in Magelight 1.12.5
+      // (no __escapecapture page channel; 'escapecapture' manifest key unknown).
+      // The Papyrus side re-acquires UI mode instead of closing/reopening.
+      window.__lpTrace = 'parsed mode=' + typeof parsed.mode + ':' + String(parsed.mode) + ' branch=' + P.mode + ' modal=' + (P.modal ? 'on' : 'off');
+    } catch (e) {
+      console.warn('[lpMenus] page payload parse fail: ' + e + ' - raw: ' + window.__lpRaw);
+    }
+    render();
+    renderDiag();
+  }
+
+  window.showPage = showPage;
+  if (ml && typeof ml.on === 'function') { ml.on('page', showPage); }
+
+  function renderDiag() {
+    var box = document.getElementById('diag');
+    if (box) {
+      box.textContent = 'PalmMenus page - mode: ' + P.mode + ' - sess: ' + P.session +
+                        ' - items: ' + (P.items || []).length + ' - modal: ' + P.modal +
+                        ' - recv: ' + (window.__lpRecv || 0) + ' - boot: ' + (window.__lpBooted || 0) +
+                        ' - dombtns: ' + document.querySelectorAll(P.mode === 'wheel' ? '#panes path.slice' : '#panes button').length +
+                        ' - mouse: ' + (window.__lpMouse || 0) + ' - lastkey: ' + (window.__lastKey || '(none)') +
+                        ' - appcls: ' + document.getElementById('app').className +
+                        ' - ' + (window.__lpTrace || 'no-payload-yet') +
+                        ' - raw: ' + (window.__lpRaw || '(none)');
+    }
+  }
+
+  function navButtons() {
+    if (P.mode === 'wheel') {
+      // wheel navigation targets are the SVG slices themselves, in slot order;
+      // empty slots are skipped so arrows only land on real options
+      return Array.prototype.filter.call(
+        document.querySelectorAll('#panes path.slice'), function (p) { return !p.classList.contains('empty'); });
+    }
+    return Array.prototype.filter.call(
+      document.querySelectorAll('#panes button'), function (b) { return !b.disabled; });
+  }
+  var kbdIdx = 0;
+  function drawNav(nav) {
+    if (P.mode === 'wheel') {
+      nav.forEach(function (p, i) {
+        p.classList.toggle('sel', i === kbdIdx);
+        if (p.__label) { p.__label.classList.toggle('sel', i === kbdIdx); }
+      });
+      return;
+    }
+    nav.forEach(function (b, i) { b.classList.toggle('kbd', i === kbdIdx); });
+  }
+  function selectPath(p) {
+    var nav = navButtons();
+    var i = nav.indexOf(p);
+    if (i >= 0) { kbdIdx = i; drawNav(nav); }
+  }
+  function moveNav(nav, dx) {
+    if (nav.length === 0) { return; }
+    kbdIdx = (kbdIdx + dx + nav.length) % nav.length;
+    drawNav(nav);
+  }
+
+  document.addEventListener('keydown', function (e) {
+    // probe: Magelight translates gamepad input into DOM keys (see host launcher
+    // view) - log what the host actually injects so we can map extra buttons
+    window.__lastKey = e.key + '/' + (e.code || '');
+    // modal menus take Escape away from the host: it neither cancels nor exits UI mode
+    if ((e.key === 'Escape' || e.key === 'Esc') && P.modal) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    var inInput = e.target && e.target.tagName === 'INPUT';
+    if (P.mode === 'text') {
+      if (e.key === 'Enter') {
+        var inp = document.getElementById('textinput');
+        if (inp) { send('text|' + inp.value); }
+        e.preventDefault();
+        return;
+      }
+      if (!inInput) {
+        var navT = navButtons();
+        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) { moveNav(navT, -1); e.preventDefault(); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'Tab') { moveNav(navT, 1); e.preventDefault(); }
+        else if (e.key === 'Home') { kbdIdx = 0; drawNav(navT); e.preventDefault(); }
+        else if (e.key === 'End') { kbdIdx = navT.length - 1; drawNav(navT); e.preventDefault(); }
+        else if (e.key === ' ') { if (navT[kbdIdx]) { navT[kbdIdx].click(); } e.preventDefault(); }
+      }
+      renderDiag();
+      return;
+    }
+    var nav = navButtons();
+    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) {
+      moveNav(nav, -1); e.preventDefault();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'Tab') {
+      moveNav(nav, 1); e.preventDefault();
+    } else if (e.key === 'Home') {
+      kbdIdx = 0; drawNav(nav); e.preventDefault();
+    } else if (e.key === 'End') {
+      kbdIdx = nav.length - 1; drawNav(nav); e.preventDefault();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (P.mode === 'wheel') {
+        // SVG path .click() is unreliable in the Magelight webview - send the
+        // highlighted slice's pick directly
+        if (nav[kbdIdx]) { send('pick|' + (nav[kbdIdx].getAttribute('data-slot') || '')); }
+      } else if (nav[kbdIdx]) {
+        nav[kbdIdx].click();
+      }
+      e.preventDefault();
+    }
+    renderDiag();
+  });
+
+  // pull-beat counter for diagnostics
+  window.__pullsSeen = 0;
+  window.__lpBooted = (window.__lpBooted || 0) + 1;
+  setInterval(function () {
+    if (window.__pulls && window.__pulls !== window.__pullsSeen) { window.__pullsSeen = window.__pulls; renderDiag(); }
+  }, 1000);
+
+  render();
+  renderDiag();
+})();
+</script>
+</body>
+</html>

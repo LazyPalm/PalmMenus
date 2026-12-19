@@ -1,0 +1,15 @@
+{
+  "modId": "LazyPalm.Menus",
+  "name": "Palm Menus",
+  "version": "0.1.0",
+  "minHost": "1.9.0",
+  "dev": true,
+  "views": {
+    "palmmenu": {
+      "path": "views/menu/index.html",
+      "layer": "panel",
+      "fullscreen": true,
+      "gamepad": true
+    }
+  }
+}

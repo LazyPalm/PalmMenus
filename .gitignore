@@ -1,0 +1,24 @@
+# MO2 / Windows / tooling artifacts - not part of the mod
+meta.ini
+*.7z
+*.zip
+*.rar
+desktop.ini
+Thumbs.db
+.DS_Store
+
+# build toolchain (Flex SDK, python cache, scratch) - keep outside this repo
+flex_sdk/
+flex/
+menu_swf_source/
+build/
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+
+# Creation Kit / xEdit scratch
+*.bak
+*.xps
+*.log
+CKAutoBackups/
