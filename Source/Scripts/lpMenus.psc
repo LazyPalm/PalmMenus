@@ -296,8 +296,6 @@ int function EnsureView() global
         Magelight.SetHibernate(v, 600000)
         return v
     endif
-    ;TEMP breadcrumb (2026-12-19): every spelling missed - tell us in game
-    Debug.Notification("lpMenus TEMP: FindView miss all spellings - " + Magelight.GetLastError(ModId()))
     ;x=y=w=h=0 -> fullscreen; layer panel
     v = Magelight.CreateView(ModId(), ViewName(), "views/menu/index.html", 0, 0, 0, 0, "panel")
     if v == 0
@@ -420,19 +418,3 @@ bool function IsUtf8ContinuationByte(string text, int index) global
     return (b >= -128 && b <= -65) || (b >= 128 && b <= 191)
 endfunction
 
-;TEMP probe (2026-12-19): run from bindc_ThePlayer.OnPlayerLoadGame to show, in
-;game, which lpMenus bytecode is running and what FindView sees for the manifest
-;view. The host compares view names case-sensitively INSIDE the DLL, so Papyrus
-;== case-insensitivity does not cover it - probe both spellings. Delete once the
-;view-lookup mystery is resolved.
-function DebugProbe() global
-    bool reg = Magelight.RegisterMod(ModId(), "Palm Menus")
-    if !reg
-        debug.MessageBox("LP probe BUILD-4: RegisterMod refused - " + Magelight.GetLastError(ModId()))
-        return
-    endif
-    int vNew = Magelight.FindView(ModId(), ViewName())
-    int vLower = Magelight.FindView(ModId(), "menu")
-    int vUpper = Magelight.FindView(ModId(), "Menu")
-    debug.MessageBox("LP probe BUILD-4 host " + Magelight.GetVersionString() + ": new=" + vNew + " lower=" + vLower + " upper=" + vUpper)
-endfunction

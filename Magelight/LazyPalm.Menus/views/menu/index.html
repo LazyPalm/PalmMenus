@@ -189,8 +189,6 @@
         hc.addEventListener('mouseleave', function () { hc.classList.remove('hov'); });
       }
       svg.appendChild(hub);
-      // probe: does Magelight forward mouse movement into the page at all?
-      svg.addEventListener('mousemove', function () { window.__lpMouse = (window.__lpMouse || 0) + 1; });
       root.appendChild(svg);
     } else if (P.mode === 'text') {
       var row = document.createElement('div');
@@ -261,7 +259,6 @@
                         ' - items: ' + (P.items || []).length + ' - modal: ' + P.modal +
                         ' - recv: ' + (window.__lpRecv || 0) + ' - boot: ' + (window.__lpBooted || 0) +
                         ' - dombtns: ' + document.querySelectorAll(P.mode === 'wheel' ? '#panes path.slice' : '#panes button').length +
-                        ' - mouse: ' + (window.__lpMouse || 0) + ' - lastkey: ' + (window.__lastKey || '(none)') +
                         ' - appcls: ' + document.getElementById('app').className +
                         ' - ' + (window.__lpTrace || 'no-payload-yet') +
                         ' - raw: ' + (window.__lpRaw || '(none)');
@@ -301,9 +298,6 @@
   }
 
   document.addEventListener('keydown', function (e) {
-    // probe: Magelight translates gamepad input into DOM keys (see host launcher
-    // view) - log what the host actually injects so we can map extra buttons
-    window.__lastKey = e.key + '/' + (e.code || '');
     // modal menus take Escape away from the host: it neither cancels nor exits UI mode
     if ((e.key === 'Escape' || e.key === 'Esc') && P.modal) {
       e.preventDefault();
