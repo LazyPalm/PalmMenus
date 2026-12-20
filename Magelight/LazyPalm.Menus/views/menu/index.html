@@ -76,13 +76,16 @@
   <div id="title"></div>
   <div id="panes"></div>
   <div class="closehint" id="keyhint"><kbd>Esc</kbd> to cancel - arrows/Tab move, Enter selects</div>
-  <div id="diag">PalmMenus page</div>
 </div>
 
 <script>
 (function () {
   var ml = window.magelight;
   var P = { mode: 'list', title: '', items: [], slots: [], initial: '', session: 0, modal: false };
+  // input + error state for the log diag pull (state only, never displayed)
+  window.__lpIn = { key: '', keyN: 0, mouse: 0, err: '' };
+  window.addEventListener('error', function (e) { window.__lpIn.err = String((e && e.message) || e); });
+  document.addEventListener('mousemove', function () { window.__lpIn.mouse++; }, true);
 
   function send(cmd) {
     window.__pending = cmd;
@@ -134,12 +137,15 @@
       disc.setAttribute('class', 'disc');
       svg.appendChild(disc);
       var R = 196, HUB = 42;
-      // mirror the UIExt wheel geometry so slot N lands at the same clock position
-      // on either backend: 0=NW, then counter-clockwise (1=W, 2=SW, 3=S, 4=SE, 5=E, 6=NE, 7=N)
+      // slot -> compass angle (0=N, clockwise), matching the UIExt wheelmenu anchor
+      // layout verified in game 2026-12-20: 0=NW, 1=W, 5=E, 6=SE, 7=S. Slots 2/3/4
+      // are never filled by real menus; SW/N/NE keep them clear of the others.
+      var SLOT_DEG = [315, 270, 225, 0, 45, 90, 135, 180];
       for (var k = 0; k < 8; k++) {
         (function (slot) {
-          var a0 = (-157.5 - 45 * slot) * Math.PI / 180;
-          var a1 = (-112.5 - 45 * slot) * Math.PI / 180;
+          var mid = SLOT_DEG[slot] - 90;
+          var a0 = (mid - 22.5) * Math.PI / 180;
+          var a1 = (mid + 22.5) * Math.PI / 180;
           var p = document.createElementNS(NS, 'path');
           p.setAttribute('d',
             'M ' + (HUB * Math.cos(a0)).toFixed(2) + ' ' + (HUB * Math.sin(a0)).toFixed(2) +
@@ -153,7 +159,7 @@
           if (lab) {
             p.addEventListener('click', function () { send('pick|' + slot); });
             p.addEventListener('mouseenter', function () { selectPath(p); });
-            var midDeg = (-135 - 45 * slot) % 360;
+            var midDeg = mid % 360;
             if (midDeg < 0) { midDeg += 360; }
             var t = document.createElementNS(NS, 'text');
             // flip only the left half (90..270 in screen angles, E=0 S=90 W=180 N=270);
@@ -196,7 +202,10 @@
       var inp = document.createElement('input');
       inp.id = 'textinput';
       inp.type = 'text';
-      inp.value = P.initial || '';
+      // never pre-fill the field: an unfocused input with default text is painful
+      // to clear (host focus is click-driven); the initial value is a hint only
+      inp.value = '';
+      inp.placeholder = P.initial || '';
       row.appendChild(inp);
       row.appendChild(btn('OK', function () { send('text|' + inp.value); }));
       root.appendChild(row);
@@ -249,6 +258,19 @@
     renderDiag();
   }
 
+  // log diag aggregator: one JSON string Papyrus pulls via EvalAsync
+  window.__lpDiag = function () {
+    return JSON.stringify({
+      mode: P.mode, sess: P.session, modal: P.modal ? 1 : 0,
+      items: (P.items || []).length, sends: window.__sends || 0,
+      recv: window.__lpRecv || 0, boot: window.__lpBooted || 0,
+      pulls: window.__pullsSeen || 0, key: window.__lpIn.key,
+      keyN: window.__lpIn.keyN, mouse: window.__lpIn.mouse,
+      err: window.__lpIn.err, trace: window.__lpTrace || '',
+      raw: String(window.__lpRaw || '').slice(0, 200)
+    });
+  };
+
   window.showPage = showPage;
   if (ml && typeof ml.on === 'function') { ml.on('page', showPage); }
 
@@ -298,6 +320,7 @@
   }
 
   document.addEventListener('keydown', function (e) {
+    window.__lpIn.key = String(e.key); window.__lpIn.keyN += 1;
     // modal menus take Escape away from the host: it neither cancels nor exits UI mode
     if ((e.key === 'Escape' || e.key === 'Esc') && P.modal) {
       e.preventDefault();

@@ -313,6 +313,40 @@ function CloseView(int view, bool hide = true) global    ;hide=false leaves the 
     Magelight.ReleaseUIMode(ModId())
 endfunction
 
+;---- diag-to-log (2026-12-20) ----
+;WriteLog mirrors bindc_Util.WriteInformation but lives here: PalmMenus owns its
+;own log prefix and its own console gate ("lpmenus_write_to_console"), Trace always.
+function WriteLog(string msg) global
+    if StorageUtil.GetIntValue(none, "lpmenus_write_to_console", 0) == 1
+        MiscUtil.PrintConsole("[LPMENUS]: " + msg)
+    endif
+    Debug.Trace("[LPMENUS]: " + msg)
+endfunction
+
+;A diag dump rides the open menu's own Magelight_JSResult registration (the only
+;listener that exists while a menu is open): RequestDiag sets the flag, the next
+;loop beat issues the EvalAsync pull of the page's __lpDiag(), OnMlResult logs it.
+function RequestDiag() global
+    StorageUtil.SetIntValue(none, "lpMenus_diag_req", 1)
+endfunction
+
+bool function DiagPending() global
+    return StorageUtil.GetIntValue(none, "lpMenus_diag_req", 0) == 1
+endfunction
+
+function ClearDiag() global
+    StorageUtil.SetIntValue(none, "lpMenus_diag_req", 0)
+endfunction
+
+function DiagIssue(int view) global
+    Magelight.EvalAsync(view, "(window.__lpDiag ? window.__lpDiag() : 'no-diag-fn')", "lpdiag")
+endfunction
+
+function DiagDump() global
+    RequestDiag()
+    WriteLog("diag requested - lands in log on the next menu open (no listener while no menu is open)")
+endfunction
+
 ;---- string helpers ----
 
 ;CSV split for the one-shot convenience forms. Fixed 64-slot array: trailing

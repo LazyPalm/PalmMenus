@@ -211,6 +211,10 @@ bool function OpenMagelight()
             endif
             ;echo form: renderedSession + '||' + pending, pulled and cleared in one Eval
             Magelight.EvalAsync(view, "(window.__r = String((window.__lpSession === undefined ? '' : String(window.__lpSession)) + '||' + String(window.__pending || '')), window.__pending = '', window.__r)", tok)
+            if lpMenus.DiagPending()
+                lpMenus.ClearDiag()
+                lpMenus.DiagIssue(view)
+            endif
             if Magelight.FindView(lpMenus.ModId(), lpMenus.ViewName()) == 0
                 result = -1
             endif
@@ -287,6 +291,10 @@ Event OnMlResult(string eventName, string strArg, float numArg, Form sender)
         return
     endif
     string tok = StringUtil.Substring(strArg, 0, bar)
+    if tok == "lpdiag"
+        lpMenus.WriteLog("page diag: " + StringUtil.Substring(strArg, bar + 1, StringUtil.GetLength(strArg) - bar - 1))
+        return
+    endif
     if tok != "lpl" + session
         return
     endif
