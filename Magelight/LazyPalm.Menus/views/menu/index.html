@@ -38,6 +38,9 @@
     color: var(--ink); font-size: 13px; letter-spacing: 0.04em; cursor: pointer;
     text-align: left; border-radius: 6px;
   }
+  /* back entries: labels starting "<--" render with a real arrow glyph */
+  button.back { padding-left: 12px; }
+  button.back .arrow { color: var(--accent); font-weight: 700; margin-right: 6px; }
   button:hover { border-color: var(--accent); }
   button:disabled { border-color: var(--line); color: var(--empty); cursor: default; }
   button.kbd { border-color: var(--accent); background: var(--accent-dim); outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -98,7 +101,22 @@
   function btn(label, onclick, opts) {
     opts = opts || {};
     var b = document.createElement('button');
-    b.textContent = label;
+    // display-only: a "<--" prefix becomes a visible back arrow. The payload
+    // and the pick index are untouched, so Papyrus still returns the exact
+    // original label via entries[result].
+    if (typeof label === 'string' && label.indexOf('<--') === 0) {
+      b.className = 'back';
+      var arrow = document.createElement('span');
+      arrow.className = 'arrow';
+      arrow.textContent = '\u2190';
+      var txt = document.createElement('span');
+      txt.textContent = label.substring(3).replace(/^\s+/, '');
+      b.appendChild(arrow);
+      b.appendChild(document.createTextNode(' '));
+      b.appendChild(txt);
+    } else {
+      b.textContent = label;
+    }
     if (opts.disabled) { b.disabled = true; }
     else { b.addEventListener('click', onclick); b.setAttribute('data-ml-sound', 'click'); }
     return b;
