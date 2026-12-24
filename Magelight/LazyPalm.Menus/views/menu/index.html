@@ -42,7 +42,7 @@
   hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   /* back entries: labels starting "<--" render with a real arrow glyph */
   button.back { padding-left: 12px; }
-  button.back .arrow { color: var(--accent); font-weight: 700; margin-right: 6px; }
+  button.back .arrow { color: var(--accent); font-weight: 900; margin-right: 6px; text-shadow: 0 0 6px rgba(232, 198, 135, 0.45); }
   button:hover { border-color: var(--accent); }
   button:disabled { border-color: var(--line); color: var(--empty); cursor: default; }
   button.kbd { border-color: var(--accent); background: var(--accent-dim); outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -127,7 +127,7 @@
       b.className = 'back';
       var arrow = document.createElement('span');
       arrow.className = 'arrow';
-      arrow.textContent = '\u2190';
+      arrow.textContent = '\u27f5';
       var txt = document.createElement('span');
       txt.textContent = label.substring(3).replace(/^\s+/, '');
       b.appendChild(arrow);
